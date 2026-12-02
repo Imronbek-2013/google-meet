@@ -5,6 +5,8 @@ import {
   Mic, MicOff, MonitorUp, Moon, PhoneOff, Plus,
   Sun, Users, X, Check, ShieldCheck
 } from 'lucide-react'
+import { auth, googleProvider } from './firebase'
+import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth'
 import './App.css'
 
 const RTC_CONFIG = {
@@ -22,16 +24,14 @@ const copy = {
     copied: 'Nusxalandi', chat: 'Uchrashuv suhbati', message: 'Xabar yozing...',
     leave: 'Chiqish', mic: 'Mikrofon', camera: 'Kamera', share: 'Ekranni ulash',
     search: 'Qidirish', start: 'Hozir uchrashuv boshlash',
-    demo: 'Demo rejimi', continueDemo: 'Demoda davom ettirish',
     secure: 'Xavfsiz video uchrashuvlar',
     description: 'Google akkauntingiz bilan tez va xavfsiz uchrashuvni boshlang.',
-    demoDescription: 'Hozir demo rejimida ishlamoqdasiz. Haqiqiy Google Identity kaliti keyin ulanadi.',
     noMessages: 'Hali xabar yo‘q',
     micPermission: 'Kamera yoki mikrofon ruxsati berilmadi',
     meetingReady: 'uchrashuvga.',
     enterCodeError: 'Uchrashuv kodi yoki havolasini kiriting',
     joinError: 'Uchrashuvga kirib bo‘lmadi',
-    accountError: 'Avval Google akkauntingiz yoki demo rejimini tanlang',
+    accountError: 'Avval Google akkauntingiz bilan kiring',
     googleVerifiedError: 'Google akkaunti tasdiqlanmadi',
     googleConnectionError: 'Google akkaunti bilan ulanmadi',
     you: 'Siz',
@@ -39,6 +39,7 @@ const copy = {
     signOutTitle: 'Chiqish',
     languageTitle: 'Til',
     themeTitle: 'Mavzu',
+    authError: 'Google orqali kirib bo‘lmadi. Firebase sozlamalarini tekshiring.',
   },
   ru: {
     newMeeting: 'Новая встреча', join: 'Войти', codePlaceholder: 'Код или ссылка',
@@ -47,16 +48,14 @@ const copy = {
     copied: 'Скопировано', chat: 'Чат встречи', message: 'Написать сообщение...',
     leave: 'Выйти', mic: 'Микрофон', camera: 'Камера', share: 'Демонстрация',
     search: 'Поиск', start: 'Начать встречу',
-    demo: 'Демо-режим', continueDemo: 'Продолжить в демо',
     secure: 'Безопасные видеовстречи',
     description: 'Начните быстрое и безопасное собрание с аккаунтом Google.',
-    demoDescription: 'Сейчас включён демо-режим. Можно проверить интерфейс до подключения ключа Google.',
     noMessages: 'Сообщений пока нет',
     micPermission: 'Не удалось получить доступ к камере или микрофону',
     meetingReady: 'встречу.',
     enterCodeError: 'Введите код или ссылку встречи',
     joinError: 'Не удалось войти во встречу',
-    accountError: 'Сначала выберите Google-аккаунт или демо-режим',
+    accountError: 'Сначала войдите через Google',
     googleVerifiedError: 'Аккаунт Google не прошёл проверку',
     googleConnectionError: 'Не удалось подключиться к аккаунту Google',
     you: 'Вы',
@@ -64,6 +63,7 @@ const copy = {
     signOutTitle: 'Выйти',
     languageTitle: 'Язык',
     themeTitle: 'Тема',
+    authError: 'Не удалось войти через Google. Проверьте настройки Firebase.',
   },
   en: {
     newMeeting: 'New meeting', join: 'Join', codePlaceholder: 'Code or link',
@@ -72,16 +72,14 @@ const copy = {
     copied: 'Copied', chat: 'Meeting chat', message: 'Write a message...',
     leave: 'Leave', mic: 'Microphone', camera: 'Camera', share: 'Present',
     search: 'Search', start: 'Start an instant meeting',
-    demo: 'Demo mode', continueDemo: 'Continue in demo',
     secure: 'Secure video meetings',
     description: 'Start a fast and secure meeting with your Google account.',
-    demoDescription: 'You are in demo mode. You can test the interface before a real Google Client ID is connected.',
     noMessages: 'No messages yet',
     micPermission: 'Camera or microphone permission was not granted',
     meetingReady: 'a meeting.',
     enterCodeError: 'Enter a meeting code or link',
     joinError: 'Could not join the meeting',
-    accountError: 'Choose Google sign-in or demo mode first',
+    accountError: 'Sign in with Google first',
     googleVerifiedError: 'Google account could not be verified',
     googleConnectionError: 'Could not connect to Google',
     you: 'You',
@@ -89,6 +87,7 @@ const copy = {
     signOutTitle: 'Sign out',
     languageTitle: 'Language',
     themeTitle: 'Theme',
+    authError: 'Google sign-in failed. Check your Firebase configuration.',
   },
 }
 
@@ -96,13 +95,13 @@ function makeCode() {
   return Math.random().toString(36).slice(2, 8)
 }
 
-function GoogleLogo() {
+function GoogleMark() {
   return (
     <svg className="google-logo" viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="#4285F4" d="M21.35 12.2c0-.71-.06-1.39-.18-2.05H12v3.88h5.25a4.49 4.49 0 0 1-1.95 2.94v2.46h3.15c1.84-1.7 2.9-4.2 2.9-7.23Z"/>
-      <path fill="#34A853" d="M12 22c2.64 0 4.86-.87 6.48-2.36l-3.15-2.46c-.87.59-1.99.94-3.33.94-2.55 0-4.71-1.72-5.49-4.04H3.26v2.54A9.87 9.87 0 0 0 12 22Z"/>
-      <path fill="#FBBC05" d="M6.51 14.08A5.94 5.94 0 0 1 6.19 12c0-.72.12-1.42.32-2.08V7.38H3.26A10 10 0 0 0 2.13 12c0 1.67.4 3.25 1.13 4.62l3.25-2.54Z"/>
-      <path fill="#EA4335" d="M12 5.88c1.44 0 2.73.49 3.74 1.46l2.81-2.81A9.54 9.54 0 0 0 12 2.13a9.87 9.87 0 0 0-8.74 5.25l3.25 2.54C7.29 7.6 9.45 5.88 12 5.88Z"/>
+      <path fill="#4285F4" d="M21.35 12.2c0-.71-.06-1.39-.18-2.05H12v3.88h5.25a4.49 4.49 0 0 1-1.95 2.94v2.46h3.15c1.84-1.7 2.9-4.2 2.9-7.23Z" />
+      <path fill="#34A853" d="M12 22c2.64 0 4.86-.87 6.48-2.36l-3.15-2.46c-.87.59-1.99.94-3.33.94-2.55 0-4.71-1.72-5.49-4.04H3.26v2.54A9.87 9.87 0 0 0 12 22Z" />
+      <path fill="#FBBC05" d="M6.51 14.08A5.94 5.94 0 0 1 6.19 12c0-.72.12-1.42.32-2.08V7.38H3.26A10 10 0 0 0 2.13 12c0 1.67.4 3.25 1.13 4.62l3.25-2.54Z" />
+      <path fill="#EA4335" d="M12 5.88c1.44 0 2.73.49 3.74 1.46l2.81-2.81A9.54 9.54 0 0 0 12 2.13a9.87 9.87 0 0 0-8.74 5.25l3.25 2.54C7.29 7.6 9.45 5.88 12 5.88Z" />
     </svg>
   )
 }
@@ -111,18 +110,7 @@ export default function App() {
   const [view, setView] = useState('home')
   const [lang, setLang] = useState(localStorage.getItem('imeet-lang') || 'uz')
   const [theme, setTheme] = useState(localStorage.getItem('imeet-theme') || 'dark')
-  const [account, setAccount] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('imeet-account')) } catch { return null }
-  })
-  const [googleClientId, setGoogleClientId] = useState('')
-  const [idToken, setIdToken] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('imeet-account'))
-      return saved?.email === 'demo@imeet.local' ? 'demo-account' : ''
-    } catch {
-      return ''
-    }
-  })
+  const [account, setAccount] = useState(null)
   const [roomInput, setRoomInput] = useState(() => new URLSearchParams(window.location.search).get('room') || '')
   const [roomCode, setRoomCode] = useState('')
   const [localStream, setLocalStream] = useState(null)
@@ -140,7 +128,6 @@ export default function App() {
   const pcsRef = useRef({})
   const localStreamRef = useRef(null)
   const peersRef = useRef({})
-  const googleButtonRef = useRef(null)
   const rtcConfigRef = useRef(RTC_CONFIG)
   const t = copy[lang]
 
@@ -154,10 +141,24 @@ export default function App() {
   }, [lang])
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        setAccount(null)
+        return
+      }
+      setAccount({
+        name: user.displayName || user.email || 'Google user',
+        email: user.email || '',
+        picture: user.photoURL || '',
+      })
+    }, () => setError(t.authError))
+    return unsubscribe
+  }, [t.authError])
+
+  useEffect(() => {
     fetch('/api/config')
-      .then((r) => r.json())
+      .then((response) => response.json())
       .then((config) => {
-        setGoogleClientId(config.googleClientId || '')
         if (config.turnUrl) {
           rtcConfigRef.current = {
             iceServers: [
@@ -171,49 +172,8 @@ export default function App() {
           }
         }
       })
-      .catch(() => setGoogleClientId(''))
+      .catch(() => {})
   }, [])
-
-  useEffect(() => {
-    if (!googleClientId) return
-    const renderGoogle = () => {
-      if (!window.google?.accounts?.id || !googleButtonRef.current) return
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: ({ credential }) => {
-          setIdToken(credential)
-          fetch('/api/account', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken: credential }),
-          }).then((r) => r.json()).then((profile) => {
-            if (profile?.ok) {
-              setAccount(profile.account)
-              localStorage.setItem('imeet-account', JSON.stringify(profile.account))
-            } else {
-              setError(profile?.error || t.googleVerifiedError)
-            }
-          }).catch(() => setError(t.googleConnectionError))
-        },
-      })
-      window.google.accounts.id.renderButton(googleButtonRef.current, {
-        theme: theme === 'dark' ? 'filled_black' : 'outline',
-        size: 'large',
-        shape: 'pill',
-        text: 'continue_with',
-        width: 280,
-      })
-    }
-    if (window.google?.accounts?.id) renderGoogle()
-    else {
-      const script = document.createElement('script')
-      script.src = 'https://accounts.google.com/gsi/client'
-      script.async = true
-      script.defer = true
-      script.onload = renderGoogle
-      document.head.appendChild(script)
-    }
-  }, [googleClientId, theme, t.googleVerifiedError, t.googleConnectionError])
 
   useEffect(() => () => {
     socketRef.current?.disconnect()
@@ -264,7 +224,7 @@ export default function App() {
   }
 
   const joinRoom = async (codeInput) => {
-    if (!account || !idToken) {
+    if (!account || !auth.currentUser) {
       setError(t.demoDescription)
       return
     }
@@ -274,6 +234,11 @@ export default function App() {
       return
     }
     setError('')
+    const idToken = await auth.currentUser.getIdToken().catch(() => null)
+    if (!idToken) {
+      setError(t.authError)
+      return
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -285,6 +250,14 @@ export default function App() {
       const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin
       const socket = io(socketUrl)
       socketRef.current = socket
+      socket.on('connect_error', () => {
+        stream.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+        setLocalStream(null)
+        socket.disconnect()
+        socketRef.current = null
+        setError(t.joinError)
+      })
       socket.on('connect', () => {
         socket.emit('join', { room: code, name: account.name, idToken }, (res) => {
           if (!res?.ok) {
@@ -342,15 +315,15 @@ export default function App() {
 
   const startInstant = () => joinRoom(makeCode())
 
-  const enterDemo = () => {
-    const profile = {
-      name: lang === 'uz' ? 'Demo foydalanuvchi' : lang === 'ru' ? 'Демо-пользователь' : 'Demo user',
-      email: 'demo@imeet.local',
-      picture: '',
+  const signInWithGoogle = async () => {
+    setError('')
+    try {
+      await signInWithPopup(auth, googleProvider)
+    } catch (authError) {
+      if (authError.code !== 'auth/popup-closed-by-user') {
+        setError(`${t.authError} (${authError.code || 'unknown'})`)
+      }
     }
-    setAccount(profile)
-    setIdToken('demo-account')
-    localStorage.setItem('imeet-account', JSON.stringify(profile))
   }
 
   const leaveRoom = () => {
@@ -419,12 +392,7 @@ export default function App() {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  const signOut = () => {
-    window.google?.accounts?.id.disableAutoSelect()
-    localStorage.removeItem('imeet-account')
-    setAccount(null)
-    setIdToken('')
-  }
+  const signOut = () => firebaseSignOut(auth).catch(() => setError(t.authError))
 
   if (view === 'home') {
     return (
@@ -459,13 +427,9 @@ export default function App() {
 
             {!account ? (
               <div className="auth-card">
-                {googleClientId ? (
-                  <div ref={googleButtonRef} />
-                ) : (
-                  <button className="google-fallback" onClick={enterDemo}>
-                    <GoogleLogo /> {t.continueDemo}
-                  </button>
-                )}
+                <button className="google-fallback" onClick={signInWithGoogle}>
+                  <GoogleMark /> {t.signIn}
+                </button>
               </div>
             ) : (
               <div className="meeting-actions">

@@ -1,7 +1,22 @@
 {
   "name": "imeet",
   "private": true,
+  "main": "server/server.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "dev": "npm --prefix client run dev"
+    "dev": "concurrently -k -n server,client \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client install --include=dev --no-audit --no-fund && npm --prefix client run build && npm --prefix server install --omit=dev --no-audit --no-fund",
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase": "^13.4.0",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

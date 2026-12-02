@@ -4,7 +4,8 @@ import { Server } from 'socket.io'
 import cors from 'cors'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
-import { OAuth2Client } from 'google-auth-library'
+import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -22,26 +23,22 @@ const io = new Server(httpServer, {
 })
 
 const PORT = process.env.PORT || 3001
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || ''
-const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null
-const DEMO_MODE = !GOOGLE_CLIENT_ID
+const firebaseProjectId = process.env.FIREBASE_PROJECT_ID || 'meet-c7479'
+const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
+const firebaseAdminApp = getApps().length ? getApps()[0] : initializeApp({
+  projectId: firebaseProjectId,
+  ...(serviceAccountJson
+    ? { credential: cert(JSON.parse(serviceAccountJson)) }
+    : process.env.GOOGLE_APPLICATION_CREDENTIALS
+      ? { credential: applicationDefault() }
+      : {}),
+})
 
 async function verifyGoogleToken(token) {
-  if (DEMO_MODE && token === 'demo-account') {
-    return {
-      name: 'Demo foydalanuvchi',
-      email: 'demo@imeet.local',
-      picture: '',
-    }
-  }
-  if (!googleClient || !token) return null
+  if (!token) return null
   try {
-    const ticket = await googleClient.verifyIdToken({
-      idToken: token,
-      audience: GOOGLE_CLIENT_ID,
-    })
-    const payload = ticket.getPayload()
-    if (!payload?.email_verified) return null
+    const payload = await getAuth(firebaseAdminApp).verifyIdToken(token)
+    if (!payload.email_verified || !payload.email) return null
     return {
       name: payload.name || payload.email,
       email: payload.email,
@@ -58,8 +55,6 @@ app.get('/api/health', (req, res) => {
 
 app.get('/api/config', (req, res) => {
   res.json({
-    googleClientId: GOOGLE_CLIENT_ID,
-    demoMode: DEMO_MODE,
     turnUrl: process.env.TURN_URL || '',
     turnUsername: process.env.TURN_USERNAME || '',
     turnCredential: process.env.TURN_CREDENTIAL || '',
@@ -67,17 +62,6 @@ app.get('/api/config', (req, res) => {
 })
 
 app.post('/api/account', async (req, res) => {
-  if (DEMO_MODE && req.body?.idToken === 'demo-account') {
-    res.json({
-      ok: true,
-      account: {
-        name: String(req.body?.name || 'Demo foydalanuvchi').slice(0, 30),
-        email: String(req.body?.email || 'demo@imeet.local').slice(0, 120),
-        picture: '',
-      },
-    })
-    return
-  }
   const account = await verifyGoogleToken(req.body?.idToken)
   if (!account) {
     res.status(401).json({ ok: false, error: 'Google akkaunti tasdiqlanmadi' })
@@ -171,6 +155,7 @@ io.on('connection', (socket) => {
     if (!room || !text) return
     io.to(room).emit('chat-message', {
       from: socket.data.name || 'Foydalanuvchi',
+      email: socket.data.email || '',
       text: String(text).slice(0, 1000),
       ts: Date.now(),
     })
